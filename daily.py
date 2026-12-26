@@ -89,6 +89,66 @@ def insider():
     if D != old: open(f, 'w', encoding='utf-8').write(json.dumps(D, ensure_ascii=False, separators=(',', ':')))
     print(f"內部人：持股 {len(D['h'])} 家、轉讓申報累計 {len(D['t'])} 筆")
 
+# ---- 集保戶股權分散表（每週）：官方只留最新一週，漏掉的週次改讀公開備份
+HFIRST = '2026-12-24'   # data.bin 已收到這一週
+TDCC = 'https://opendata.tdcc.com.tw/getOD.ashx?id=1-5'; ARC = 'wirelessr/tdcc-opendata-archive'
+def text(url):
+    q = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (guwen; github.com/ben84463-bot/guwen)'})
+    return urllib.request.urlopen(q, timeout=120).read().decode('utf-8-sig')
+def tdcc(t):
+    T = {}; d = ''
+    for r in csv.DictReader(io.StringIO(t)):
+        r = {k.strip(): (v or '').strip() for k, v in r.items() if k}
+        T.setdefault(r['證券代號'], {})[int(r['持股分級'])] = (int(num(r['人數'])), int(num(r['股數']))); d = r['資料日期']
+    out = {}
+    for c, g in T.items():
+        n = g.get(17, (0, 0))[1]
+        if n and 15 in g and len(c) == 4: out[c] = [rnd(1e4 * g[15][1] / n), rnd(1e4 * sum(g.get(q, (0, 0))[1] for q in (12, 13, 14, 15)) / n), g[17][0], g[15][0], rnd(n / 1000)]
+    return (f'{d[:4]}-{d[4:6]}-{d[6:8]}' if len(d) == 8 else ''), out
+def holders():
+    f = os.path.join(DIR, 'holders.json.gz')
+    try: D = json.loads(gzip.open(f).read())
+    except (OSError, ValueError): D = {'w': [], 'h': {}}
+    old = set(D['w'])
+    def put(d, h):
+        if d > HFIRST and len(h) > 1500 and d not in D['h']: D['h'][d] = h
+    try: put(*tdcc(text(TDCC)))
+    except Exception as e: WARN.append(f'集保：{e!r}')
+    try:
+        y = datetime.date.today().year
+        for u in sorted({int(HFIRST[:4]), y}):
+            for x in js(f'https://api.github.com/repos/{ARC}/contents/snapshots/{u}'):
+                d = x['name'][:10]
+                if x['name'].endswith('.csv') and d > HFIRST and d not in D['h']: put(*tdcc(text(x['download_url'])))
+    except Exception as e: WARN.append(f'集保備份：{e!r}')
+    D['w'] = sorted(D['h'])[-52:]; D['h'] = {d: D['h'][d] for d in D['w']}
+    if set(D['w']) != old:
+        with open(f, 'wb') as o: o.write(gzip.compress(json.dumps(D, separators=(',', ':')).encode(), 9, mtime=0))
+    print(f"集保：累計 {len(D['w'])} 週")
+
+# ---- 注意與處置股票（每個交易日累積）
+NOTE = [('https://openapi.twse.com.tw/v1/announcement/notice', '注意', 1), ('https://openapi.twse.com.tw/v1/announcement/punish', '處置', 1),
+        (TPEX + 'tpex_trading_warning_information', '注意', 2), (TPEX + 'tpex_disposal_information', '處置', 2)]
+def notice():
+    f = os.path.join(DIR, 'notice.json')
+    try: D = json.load(open(f, encoding='utf-8'))
+    except (OSError, ValueError): D = {'since': '', 't': []}
+    seen = {tuple(t[:3]) for t in D['t']}; n0 = len(seen)
+    for u, kind, mk in NOTE:
+        L = js(u)
+        for r in L if isinstance(L, list) else []:
+            c = str(pick(r, 'Code', 'SecuritiesCompanyCode')).strip(); d = roc(str(pick(r, 'Date')).replace('/', ''))
+            if len(c) != 4 or not d or (d, c, kind) in seen: continue
+            why = str(pick(r, 'TradingInfoForAttention', 'TradingInformation', 'ReasonsOfDisposition', 'DispositionReasons')); per = str(pick(r, 'DispositionPeriod'))
+            if not why:   # 欄名若和預期不同，取最長的中文欄位
+                why = max((str(v) for v in r.values()), key=len)
+            D['t'].append([d, c, kind, (why + ('，處置期間 ' + per if per else ''))[:300], mk]); seen.add((d, c, kind))
+    if D['t']:
+        D['t'].sort(); D['since'] = D['since'] or D['t'][0][0]; last = datetime.date.fromisoformat(D['t'][-1][0])
+        D['t'] = [t for t in D['t'] if t[0] >= (last - datetime.timedelta(200)).isoformat()]
+    if len(seen) != n0: open(f, 'w', encoding='utf-8').write(json.dumps(D, ensure_ascii=False, separators=(',', ':')))
+    print(f"注意與處置：累計 {len(D['t'])} 筆")
+
 path = lambda d: os.path.join(DIR, d + '.json.gz')
 def load(d):
     try: return json.loads(gzip.open(path(d)).read())
@@ -122,6 +182,9 @@ def main():
     if not os.path.exists(f) or open(f, encoding='utf-8').read() != new: open(f, 'w', encoding='utf-8').write(new)
     try: insider()
     except Exception as e: WARN.append(f'內部人資料：{e!r}')
+    for f, n in ((holders, '集保'), (notice, '注意與處置')):
+        try: f()
+        except Exception as e: WARN.append(f'{n}：{e!r}')
     if WARN: print('讀取時的問題：\n' + '\n'.join(WARN))
     print('完成'); return 0
 def check():
