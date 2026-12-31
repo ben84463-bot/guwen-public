@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>股紋 個股籌碼鑑識台</title>
-<meta name="claude:search" content="台股個股籌碼分析平台。把每一檔股票的券商分點買賣畫成一枚指紋：買超往外凸、賣超往內縮，分布越平均紋路越圓。可同時看十四種線圖、自訂區間、比較集團承接比例，並把量化指標與證券交易法判決並排對照，也會標出公司據點附近的券商分點是否在買進。">
+<meta name="claude:search" content="台股個股籌碼分析平台。把每一檔股票的券商分點買賣畫成一枚指紋：買超在上、賣超在下，凸得越多代表越集中，分布越平均紋路越圓。可同時看十四種線圖、自訂區間、比較集團承接比例，並把量化指標與證券交易法判決並排對照，也會標出公司據點附近的券商分點是否在買進。">
 <meta property="og:title" content="股紋｜台股個股籌碼鑑識台">
 <meta property="og:description" content="點一檔股票，看誰在買、誰在賣，對照判決裡的手法，下單前多看一眼。">
 <meta property="og:type" content="website">
@@ -64,7 +64,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 <div class="seg" data-br id="mode" aria-label="集團歸戶方式"></div><p class="m" data-br id="modeN"></p></div></div>
 <div id="lay" hidden><canvas id="layc" role="img" aria-label="近期成交量分布在哪些價位" style="width:100%;height:340px;display:block"></canvas><p class="m" id="layN" style="margin-top:8px"></p></div>
 <div data-br><div class="pw"><canvas id="print" role="img" aria-label="籌碼指紋"></canvas><div id="tip" hidden></div></div>
-<div class="row" style="justify-content:space-between"><p class="m" style="flex:1 1 240px">一圈是一段時間，最外圈最新。上半是買超、往外凸；下半是賣超、往內縮。分布越平均，紋路越圓。</p><button class="b" id="play">逐日播放</button></div>
+<div class="row" style="justify-content:space-between"><p class="m" style="flex:1 1 240px">越外圈越新。上半是買超的一方，下半是賣超的一方，都往外凸，上下用同一把尺：占成交量一樣大，凸出就一樣多，可以直接比誰比較集中。紅色是那段時間明顯淨買，綠色是明顯淨賣，深色是接近打平；做相反動作時會往內縮。虛線圓是買賣很平均時的樣子。</p><button class="b" id="play">逐日播放</button></div>
 <div class="ref"><canvas id="refc" role="img" aria-label="常態對照紋"></canvas><p style="font-size:15px" id="refT"></p></div></div>
 </div></section>
 
@@ -156,7 +156,7 @@ th:first-child,td:first-child{text-align:left;font-family:inherit;white-space:no
 <script>
 {
 /* 公開版：tools/pub.py 會把 PUB 改成 true，並且不放任何真實分點資料 */
-const PUB=true,VER='v3.4.0｜2026-12-26',$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const PUB=true,VER='v3.5.0｜2026-12-31',$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const f0=x=>(Math.round(x)||0).toLocaleString('en-US'),f1=x=>x.toFixed(1),f2=x=>x.toFixed(2),pct=x=>(x*100).toFixed(x&&Math.abs(x)<.0995?1:0)+'%',sg=x=>(x>0?'+':'')+f0(x);
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('guwen.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('guwen.'+k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem('guwen.'+k)}catch{}}};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -269,16 +269,16 @@ function drawPrint(cv,gs,a,z,opt={}){const W=cv.clientWidth,H=opt.h||Math.min(W*
  const by=side=='sell'?[]:gs.filter(u=>u.net>0).slice(0,14),sl=side=='buy'?[]:gs.filter(u=>u.net<0).slice(-14).reverse(),K=360,ang=new Map();const place=(l,c)=>l.forEach((u,i)=>{const s=i%2?1:-1,k=Math.ceil(i/2);ang.set(u,c+s*k*12.2)});place(by,-90);place(sl,90);
  const R=Math.min(opt.h?15:46,Math.max(9,act.length)),bins=Array.from({length:R},()=>[]);if(act.length>=R)act.forEach((d,i)=>bins[Math.floor(i*R/act.length)].push(d));else bins.forEach((b,i)=>b.push(act[Math.floor(i*act.length/R)]));
  const sig=[...ang].map(([u,t])=>[u,t,bins.map(b=>{let q=0,v=0;b.forEach(i=>{const y=uday(u,i);q+=y.b-y.s;v+=S.days[i].v});return q/(v||1)})]);
- const field=Array.from({length:R},()=>new Float64Array(K));sig.forEach(([u,t,q])=>{const T=((t%360)+360)%360;for(let k=-32;k<=32;k++){const g=Math.exp(-(k*k)/130),j=Math.round(T+k+720)%K;for(let i=0;i<R;i++)field[i][j]+=q[i]*g}});
- const gap=1/(R+3),rad=[];let mx=0;for(let i=0;i<R;i++){rad[i]=new Float64Array(K);for(let k=0;k<K;k++){const f=field[i][k],wb=1+.1*Math.sin(k*Math.PI/45+i*.5)+.07*Math.sin(k*Math.PI/20-i*.33),d=gap*Math.max(.22,Math.min(3.6,1+f*17))*wb;rad[i][k]=(i?rad[i-1][k]:gap*2)+d;if(rad[i][k]>mx)mx=rad[i][k]}}
- const lab=opt.h?2:42,cx=W/2,half=Math.min(W/2-6,(H/2-lab)/1.0),top=Math.max(...rad[R-1].slice(180,360)),bot=Math.max(...rad[R-1].slice(0,180)),sc=Math.min((H-lab*2)/(top+bot)/1.08,(W/2-6)/Math.max(.9,...[0,1,2,3,4,5].flatMap(q=>[0,180].map(b=>rad[R-1][b+q])))),cy=lab+top*sc*1.08,n=opt.n==null?R:Math.ceil(opt.n*R);
+ const field=Array.from({length:R},()=>new Float64Array(K)),out=field.map(()=>new Float64Array(K));sig.forEach(([u,t,q])=>{const w=u.net<0?-1:1;const T=((t%360)+360)%360;for(let k=-32;k<=32;k++){const g=Math.exp(-(k*k)/130),j=Math.round(T+k+720)%K;for(let i=0;i<R;i++){field[i][j]+=q[i]*g;out[i][j]+=w*q[i]*g}}});
+ const gap=1/(R+3),rad=[];let mx=0;for(let i=0;i<R;i++){rad[i]=new Float64Array(K);for(let k=0;k<K;k++){const f=out[i][k],wb=1+.1*Math.sin(k*Math.PI/45+i*.5)+.07*Math.sin(k*Math.PI/20-i*.33),d=gap*Math.max(.22,Math.min(8,1+f*17))*wb;rad[i][k]=(i?rad[i-1][k]:gap*2)+d;if(rad[i][k]>mx)mx=rad[i][k]}}
+ const lab=opt.h?2:62,cx=W/2,half=Math.min(W/2-6,(H/2-lab)/1.0),top=Math.max(...rad[R-1].slice(180,360)),bot=Math.max(...rad[R-1].slice(0,180)),sc=Math.min((H-lab*2)/(top+bot)/1.08,(W/2-6)/Math.max(.9,...Array.from(rad[R-1],(v,k)=>v*Math.abs(Math.cos(k*Math.PI/180))))),cy=lab+top*sc*1.08,n=opt.n==null?R:Math.ceil(opt.n*R);
  const lw=Math.min(5.5,sc*gap*.5);x.lineCap='round';
  for(let i=0;i<n;i++){let st=-1,cc=-1;const pt=k=>{k=(k+K)%K;const t=k*Math.PI/180;return[cx+Math.cos(t)*rad[i][k]*sc,cy+Math.sin(t)*rad[i][k]*sc*1.08]};
   const cls=k=>{const f=field[i][k%K],brk=((k*7+i*53)%197)<4;return brk?-1:f>.012?1:f<-.012?2:0};
   for(let k=0;k<=K;k++){const c=k<K?cls(k):-2;if(c!==cc){if(cc>=0){x.beginPath();for(let j=st;j<=k;j++){const p=pt(j);j==st?x.moveTo(...p):x.lineTo(...p)}x.strokeStyle=[ink,C.up,C.dn][cc];x.lineWidth=cc?lw*1.25:lw;x.stroke()}cc=c;st=k}}}
  if(opt.h)return;
  x.setLineDash([2,5]);x.lineWidth=1.5;x.strokeStyle=ink;x.beginPath();const br=(gap*2+R*gap)*sc;x.ellipse(cx,cy,br,br*1.08,0,0,7);x.stroke();x.setLineDash([]);
- x.fillStyle=ink;x.textAlign='center';x.font='700 15px "Noto Sans TC"';const lb=(u,y,w)=>u&&x.fillText(`${w} ${u.k} ${pct(Math.abs(u.tk))}`,cx,y);lb(by[0],22,'最大承接');lb(sl[0],Math.min(H-10,cy+bot*sc*1.08+28),'最大賣壓');
+ x.fillStyle=ink;x.textAlign='center';x.font='700 15px "Noto Sans TC"';const lb=(u,y,w)=>u&&x.fillText(`${w} ${u.k} ${pct(Math.abs(u.tk))}`,cx,y);lb(by[0],22,'最大承接');{const yb=Math.min(H-30,cy+bot*sc*1.08+26),V=gs.V||U.V||1,t5=(l,y,w)=>{if(!l.length)return;const n=l.slice(0,5).reduce((q,u)=>q+Math.abs(u.net),0);x.fillText(`${w}前 ${Math.min(5,l.length)} 大合計 ${f0(n)} 張，占成交量 ${pct(n/V)}`,cx,y)};lb(sl[0],yb,'最大賣壓');x.font='500 14px "Noto Sans TC"';t5(by,43,'買超');t5(sl,yb+20,'賣超')}
  cv._hit=(px,py)=>{const t=Math.atan2((py-cy)/1.08,px-cx)*180/Math.PI;let b=null,m=8;ang.forEach((q,u)=>{const d=Math.abs(((t-q)%360+540)%360-180);if(d<m){m=d;b=u}});return b}}
 
 /* ---------- 線圖 ---------- */
@@ -379,7 +379,7 @@ function evPub(){const L=[],D=S.days,a=i0,z=i1,n=z-a+1,p0=D[Math.max(0,a-1)].c,a
  {const w=D.slice(Math.max(0,z-19),z+1),t=w.reduce((q,d)=>q+d.v*(d.h+d.l+d.c)/3/10,0)/w.length;add({t:'成交太冷清',v:t>=1e4?f1(t/1e4)+' 億':f0(t)+' 萬',s:t<300?2:t<1000?1:0,f:`最近 ${w.length} 日平均每天成交約 ${t>=1e4?f1(t/1e4)+' 億':f0(t)+' 萬'}元。`,e:'很多正常的小公司，成交本來就少。',m:'平常掛單的深度，盤後資料看不到。',x:'下單前看五檔掛單，想賣的時候可能找不到人接。',note:'成交越少，少量資金就越容易影響股價，也越難賣出。門檻為本平台自訂：每日 1,000 萬元以下留意，300 萬元以下列為明顯偏離。'})}
  return L.map(e=>({...e,h:HOW[e.t]}))}
 function render(){colors();const D=S.days[i1],L=S.days.at(-1),P=S.days.length>1?S.days.at(-2).c:L.c,now=L.c,ch=now/P-1,n=i1-i0+1,has=vol(i0,i1)>0;
- seg('rng',RNG,len,k=>setRange(S.days.length-k,S.days.length-1,k));seg('mode',Object.entries(MD).map(([k,v])=>[v[0],k]),mode,k=>{mode=k;refresh()});$('modeN').textContent=MD[mode][1];$('d0').value=S.days[i0].d;$('d1').value=D.d;$('d0').min=$('d1').min=S.days[0].d;$('d0').max=$('d1').max=L.d;
+ seg('rng',RNG,len,k=>{const z=S.days.length-1,y=k==1&&!real()?S.has.lastIndexOf(true):z,q=k==1&&y>=0&&z-y<=5?y:z;setRange(q-k+1,q,k)});seg('mode',Object.entries(MD).map(([k,v])=>[v[0],k]),mode,k=>{mode=k;refresh()});$('modeN').textContent=MD[mode][1];$('d0').value=S.days[i0].d;$('d1').value=D.d;$('d0').min=$('d1').min=S.days[0].d;$('d0').max=$('d1').max=L.d;
  const rec=LS.get('recent',[]).filter(c=>IX&&IX.m.has(c)&&c!=S.id).slice(0,5);$('demo').innerHTML=`<span>${S.demo?'這是虛構示例，股票與券商都不存在':esc(S.src)}</span>`+rec.map(c=>`<button data-c="${esc(c)}">${esc(IX.m.get(c)[1])}</button>`).join('');
  $('px').innerHTML=`<span style="font-size:20px;font-weight:700">${esc(S.name)} ${S.demo?'':esc(S.id)}</span><strong>${pr(now)}</strong><span class="n" style="font-size:20px;font-weight:600">${ch>=0?'▲':'▼'} ${(Math.abs(ch)*100).toFixed(2)}%</span><span class="m">收盤 ${L.d}</span>${S.demo||!IX?.m.get(S.id)?'':`<a class="rt" target="_blank" rel="noopener" href="https://tw.stock.yahoo.com/quote/${encodeURIComponent(S.id)}.${IX.m.get(S.id)[2]==1?'TW':'TWO'}">看即時股價</a>${PUB?`<a class="rt" target="_blank" rel="noopener" href="${yb()}">看誰在買賣</a>`:""}`}`;pubUI();
  const by=U.filter(u=>u.net>0),sl=U.filter(u=>u.net<0),B=by[0],Q=sl.at(-1),miss=[...Array(n)].filter((_,i)=>!S.has[i0+i]).length,H=history(n),cc=has?conc(i0,i1):null,p=H.length>=8&&cc!=null?H.filter(h=>h.c<cc).length/H.length:null,half=l=>{let t=0,k=0;for(const u of l){t+=Math.abs(u.tk);k++;if(t>=.5)break}return k},wd=n==1?'這一天':`這 ${n} 個交易日`;
@@ -453,7 +453,7 @@ async function day(d){const c=await dget(d);if(c)return c;const y=d.replace(/-/g
  if(PUB)Object.values(D.p).forEach(v=>v.length=5);if(PUB||q&&(b0&&b1||Date.now()-new Date(d)>4*864e5&&(b0||b1)))dput(d,D);return D}
 /* 自己專案的每日存檔（daily/，由 daily.py 每天寫入）；直接讀 raw 檔，不必等網站重新部署 */
 const OWN=(()=>{const m=location.hostname.match(/^([\w-]+)\.github\.io$/),r=location.pathname.split('/')[1];return m&&r?`https://raw.githubusercontent.com/${m[1]}/${r}/HEAD/daily/`:null})();
-const stale=()=>{const L=IX.dates.at(-1),n=Math.floor((Date.now()-new Date(L+'T13:30+08:00'))/864e5),b=NEW.filter(d=>Object.keys(d.b).length<300).length;return PUB&&n<6?'':n>=6?`資料已 ${n} 天沒有更新，停在 ${L}。可能是連續假期，也可能是資料來源停更。`:b>=2&&NEW.slice(-2).every(d=>Object.keys(d.b).length<300)?`最近 ${b} 個交易日沒有分點資料，買賣超結果不包含這幾天。`:b&&Object.keys(NEW.at(-1).b).length<300?'最新一天的股價已更新，分點資料通常晚上 7 點後才有。':''};
+const stale=()=>{const L=IX.dates.at(-1),n=Math.floor((Date.now()-new Date(L+'T13:30+08:00'))/864e5),b=NEW.filter(d=>Object.keys(d.b).length<300).length;return PUB&&n<6?'':n>=6?`資料已 ${n} 天沒有更新，停在 ${L}。可能是連續假期，也可能是資料來源停更。`:b>=2&&NEW.slice(-2).every(d=>Object.keys(d.b).length<300)?`最近 ${b} 個交易日沒有分點資料，買賣超結果不包含這幾天。`:b&&Object.keys(NEW.at(-1).b).length<300?`${NEW.at(-1).d} 的股價已更新，但分點來源還沒有公布（平常晚上 7 點左右）。按「最新一日」會先顯示最近有分點的那一天。`:''};
 async function holdWeeks(){const A='wirelessr/tdcc-opendata-archive',last=IX.wk?.at(-1);if(!last)return;const X={w:[],h:{}},ys=[...new Set([last.slice(0,4),String(new Date().getFullYear())])];
  for(const y of ys){const t=await raw(`https://api.github.com/repos/${A}/contents/snapshots/${y}`).catch(()=>null);if(!t)continue;for(const f of JSON.parse(t)){const d=f.name.slice(0,10);if(!/^\d{4}-\d\d-\d\d\.csv$/.test(f.name)||d<=last)continue;let h=await dget('tdcc'+d);if(!h){const c=await raw(`https://raw.githubusercontent.com/${A}/HEAD/snapshots/${y}/${f.name}`);if(!c)continue;const T={};c.split('\n').slice(1).forEach(l=>{const p=l.trim().split(',');if(p.length>4&&p[1].trim().length==4)(T[p[1].trim()]??={})[+p[2]]=[+p[3],+p[4]]});h={};for(const k in T){const g=T[k],n=g[17]?.[1];if(n)h[k]=[Math.round(1e4*g[15][1]/n),Math.round(1e4*[12,13,14,15].reduce((a,q)=>a+g[q][1],0)/n),g[17][0],g[15][0],Math.round(n/1000)]}if(Object.keys(h).length<1500)continue;dput('tdcc'+d,h)}X.w.push(d);X.h[d]=h}}
  if(X.w.length){X.w.sort();HX=X;if(S)render()}}
